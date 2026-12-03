@@ -22,14 +22,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650;700;750;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="site.js"></script>
   <link rel="stylesheet" href="radar.css">
-  <script>
-    try {
-      if (localStorage.getItem("byebyefunds-theme") === "light") {
-        document.documentElement.dataset.theme = "light";
-      }
-    } catch { /* Storage is optional. */ }
-  </script>
   <script src="market.js" defer></script>
   <script src="radar.js" defer></script>
 </head>
@@ -42,8 +36,9 @@
         <span>byebyefunds</span>
       </a>
       <nav class="site-nav" aria-label="Navigasi utama" data-label="nav">
-        <a class="nav-radar" href="#radar">Radar</a>
+        <a href="#radar" aria-current="page">Radar</a>
         <a href="#feed" data-copy="feed">Feed likuidasi</a>
+        <a href="about/" data-copy="aboutNav">Tentang Kami</a>
       </nav>
       <div class="header-tools">
         <nav class="lang-switch" aria-label="Bahasa" data-label="language">
@@ -170,7 +165,20 @@
     </details>
   </main>
 
-  <footer class="shell footer"><span>byebyefunds</span><span data-copy="footer">Ringkasan dihitung dari event yang diterima dalam sesi ini.</span></footer>
+  <footer class="shell footer">
+    <div class="footer-row">
+      <p class="copyright">© 2025–<time data-copyright-year datetime="2026">2026</time> byebyefunds</p>
+      <nav class="footer-links" aria-label="Tautan footer" data-label="footerNav">
+        <a href="about/" data-copy="aboutNav">Tentang Kami</a>
+        <a href="mailto:email.dulinan@gmail.com" data-copy="businessLink">Pertanyaan bisnis</a>
+      </nav>
+    </div>
+    <div class="footer-row footer-credit" lang="en">
+      <p>Made with <span class="credit-heart" aria-hidden="true">♥</span> love, <span aria-hidden="true">☕</span> coffee and <span aria-hidden="true">🤖</span> AI.</p>
+      <p>Powered by <strong>Mg-Project Indonesia</strong></p>
+    </div>
+    <p class="footer-note" data-copy="footer">Ringkasan dihitung dari event yang diterima dalam sesi ini.</p>
+  </footer>
   <noscript data-copy="noScript">Aktifkan JavaScript untuk memuat radar likuidasi.</noscript>
 </body>
 </html>

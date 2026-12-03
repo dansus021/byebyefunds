@@ -9,6 +9,9 @@ const copy = {
   skip: ["Ke radar","Skip to radar"],
   brand: ["byebyefunds, ke radar","byebyefunds, go to radar"],
   nav: ["Navigasi utama","Main navigation"],
+  aboutNav: ["Tentang Kami","About Us"],
+  businessLink: ["Pertanyaan bisnis","Business enquiries"],
+  footerNav: ["Tautan footer","Footer"],
   radar: ["Radar","Radar"],
   feed: ["Feed likuidasi","Liquidation feed"],
   language: ["Bahasa","Language"],
@@ -665,15 +668,8 @@ async function loadOlder() {
   }
 }
 
-const themeButtons = document.querySelectorAll("[data-theme-choice]");
-function setTheme(theme) {
-  const root = document.documentElement;
-  root.dataset.theme = theme;
-  for (const button of themeButtons) {
-    button.setAttribute("aria-pressed", String(button.dataset.themeChoice === theme));
-  }
-  const style = getComputedStyle(root);
-  document.querySelector('meta[name="theme-color"]').content = style.getPropertyValue("--bg").trim();
+function updateChartTheme() {
+  const style = getComputedStyle(document.documentElement);
   chartColors = {
     label: style.getPropertyValue("--muted").trim(),
     grid: style.getPropertyValue("--chart-grid").trim(),
@@ -728,13 +724,7 @@ document.querySelectorAll("[data-range]").forEach((button, _, buttons) => {
     leaveChart();
   });
 });
-themeButtons.forEach((button) => {
-  button.addEventListener("click", () => {
-    const theme = button.dataset.themeChoice;
-    setTheme(theme);
-    try { localStorage.setItem("byebyefunds-theme", theme); } catch { /* Storage is optional. */ }
-  });
-});
+window.addEventListener("byebyefunds-theme", updateChartTheme);
 function setLanguage(next) {
   language = next;
   document.documentElement.lang = next;
@@ -799,7 +789,7 @@ canvas.addEventListener("pointerleave", leaveChart);
 new ResizeObserver(drawChart).observe(canvas);
 setFormats();
 setInterval(updateDeviceClock, 1000);
-setTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
+updateChartTheme();
 setInterval(drawChart, 15_000);
 setInterval(refreshRate, 5 * MINUTE);
 document.fonts?.ready.then(drawChart);

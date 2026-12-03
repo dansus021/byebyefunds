@@ -16,6 +16,9 @@ const types = {
 const staticFiles = new Map([
   ["/", "index.html"], ["/index.html", "index.html"], ["/en/", "en/index.html"],
   ["/en/index.html", "en/index.html"], ["/market.js", "market.js"], ["/radar.js", "radar.js"],
+  ["/about/", "about/index.html"], ["/about/index.html", "about/index.html"],
+  ["/en/about/", "en/about/index.html"], ["/en/about/index.html", "en/about/index.html"],
+  ["/site.js", "site.js"],
   ["/radar.css", "radar.css"], ["/favicon.png", "favicon.png"], ["/sitemap.xml", "sitemap.xml"],
   ["/robots.txt", "robots.txt"],
 ]);
@@ -108,8 +111,8 @@ export function createRadarServer({ archive, makeCollector = market.createCollec
       writeEvent(res, "snapshot", { ...snapshot, exchanges: states });
       return;
     }
-    if (url.pathname === "/en") {
-      res.writeHead(308, { Location: "/en/" + url.search }).end();
+    if (["/en", "/about", "/en/about"].includes(url.pathname)) {
+      res.writeHead(308, { Location: url.pathname + "/" + url.search }).end();
       return;
     }
     const asset = /^\/assets\/(?:coins\/)?[a-z0-9-]+\.png$/.test(url.pathname);
