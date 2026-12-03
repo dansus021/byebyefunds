@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d1117">
+  <link rel="icon" type="image/png" sizes="96x96" href="../favicon.png">
+  <title>Real-Time Crypto Liquidation Radar | byebyefunds</title>
+  <meta name="description" content="Track crypto futures liquidations from Binance, Bybit, and OKX. See notional volume in USD, long and short splits, and live whale alerts in one dashboard.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://dansus021.github.io/byebyefunds/en/">
+  <link rel="alternate" hreflang="id" href="https://dansus021.github.io/byebyefunds/">
+  <link rel="alternate" hreflang="en" href="https://dansus021.github.io/byebyefunds/en/">
+  <link rel="alternate" hreflang="x-default" href="https://dansus021.github.io/byebyefunds/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="byebyefunds">
+  <meta property="og:title" content="Real-Time Crypto Liquidation Radar | byebyefunds">
+  <meta property="og:description" content="Track crypto futures liquidations from Binance, Bybit, and OKX. See notional volume in USD, long and short splits, and live whale alerts in one dashboard.">
+  <meta property="og:url" content="https://dansus021.github.io/byebyefunds/en/">
+  <meta property="og:locale" content="en_US">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"byebyefunds","url":"https://dansus021.github.io/byebyefunds/en/","description":"Track crypto futures liquidations from Binance, Bybit, and OKX. See notional volume in USD, long and short splits, and live whale alerts in one dashboard.","inLanguage":"en","applicationCategory":"FinanceApplication","operatingSystem":"Any"}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650;700;750;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="../site.js"></script>
+  <link rel="stylesheet" href="../radar.css">
+  <script src="../market.js" defer></script>
+  <script src="../radar.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#radar" data-copy="skip">Skip to radar</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="#radar" aria-label="byebyefunds, go to radar" data-label="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        <span>byebyefunds</span>
+      </a>
+      <nav class="site-nav" aria-label="Main navigation" data-label="nav">
+        <a href="#radar" aria-current="page">Radar</a>
+        <a href="#feed" data-copy="feed">Liquidation feed</a>
+        <a href="about/" data-copy="aboutNav">About Us</a>
+      </nav>
+      <div class="header-tools">
+        <nav class="lang-switch" aria-label="Language" data-label="language">
+          <a href="../" data-lang="id" hreflang="id" lang="id" aria-label="Bahasa Indonesia">ID</a>
+          <a href="./" data-lang="en" hreflang="en" lang="en" aria-label="English" aria-current="page">EN</a>
+        </nav>
+        <div class="theme-switch" role="group" aria-label="Color theme" data-label="theme">
+          <button type="button" data-theme-choice="dark" data-copy="darkTheme" aria-pressed="true">Dark</button>
+          <button type="button" data-theme-choice="light" data-copy="lightTheme" aria-pressed="false">Light</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell" id="radar">
+    <section class="intro" aria-labelledby="title">
+      <div>
+        <h1 id="title"><span class="title-text" data-copy="title">Liquidation Radar</span><span class="title-dot" aria-hidden="true">.</span></h1>
+        <p class="tagline" lang="en">Follow the flow. <em>Feel the pulse.</em></p>
+        <p data-copy="description">Track futures liquidations across Binance, Bybit, and OKX.</p>
+      </div>
+      <div class="session-actions">
+        <button class="action" id="sound" type="button" aria-pressed="false"><span class="action-icon icon-sound" aria-hidden="true"></span><span id="sound-label">Sound off</span></button>
+        <button class="action action-primary" id="pause" type="button" aria-pressed="false"><span class="action-icon icon-pause" aria-hidden="true"></span><span id="pause-label">Pause feed</span></button>
+      </div>
+    </section>
+
+    <div class="session-line">
+      <p class="session-state" id="session-state" data-state="connecting" role="status"><span aria-hidden="true"></span><span id="session-label">Connecting to feeds</span></p>
+      <p><span data-copy="sessionLimit">Alert threshold</span> <strong id="alert-threshold">$50,000</strong></p>
+      <p class="fx-rate" id="fx-rate" hidden>Loading the IDR rate</p>
+      <p class="timezone"><span data-copy="timezone">Device Local Time</span> <time id="device-clock"></time></p>
+    </div>
+
+    <section class="overview" aria-label="Session summary" data-label="summary">
+      <dl class="metrics">
+        <div class="metric metric-volume"><dt data-copy="total">Total liquidations</dt><dd id="total">$0</dd><span data-copy="sessionVolume">Volume tracked this session</span></div>
+        <div class="metric"><dt data-copy="count">Alert count</dt><dd id="count">0</dd><span data-copy="above">Above the alert threshold</span></div>
+        <div class="metric"><dt><span aria-hidden="true" class="metric-icon">↗</span><span data-copy="largest">Largest alert</span></dt><dd id="largest">—</dd><span data-copy="duringSession">During this session</span></div>
+        <div class="metric"><dt><span aria-hidden="true" class="metric-icon">◈</span><span data-copy="highestTier">Highest tier</span></dt><dd id="highest-tier">—</dd><span data-copy="bySize">By notional value</span></div>
+      </dl>
+    </section>
+
+    <section class="analysis-board" aria-labelledby="volume-title">
+      <div class="volume-panel">
+        <div class="panel-head">
+          <div>
+            <h2 id="volume-title" data-copy="volume">Liquidation volume</h2>
+            <p data-copy="interval">Liquidation notional by interval</p>
+          </div>
+          <div class="ranges" role="group" aria-label="Chart range" data-label="range">
+            <button type="button" data-range="15" aria-pressed="false">15m</button>
+            <button type="button" data-range="30" aria-pressed="true">30m</button>
+            <button type="button" data-range="60" aria-pressed="false" data-copy="hour">1h</button>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="chart" role="img" aria-label="Long and short liquidation volume chart" data-label="chartInit"></canvas>
+          <div class="chart-tooltip" id="chart-tooltip" hidden></div>
+        </div>
+        <div class="chart-legend" aria-hidden="true"><span><i class="legend-long"></i>Long</span><span><i class="legend-short"></i>Short</span></div>
+      </div>
+
+      <aside class="market-panel" aria-label="Session breakdown and exchange connections" data-label="aside">
+        <section class="split-panel" aria-labelledby="split-title">
+          <h2 id="split-title">Long / Short</h2>
+          <p data-copy="share">Share of session volume</p>
+          <div class="split-values"><div><span><i class="trend trend-long" aria-hidden="true">↗</i> Long</span><strong id="long-share">0%</strong></div><div><span><i class="trend trend-short" aria-hidden="true">↘</i> Short</span><strong id="short-share">0%</strong></div></div>
+          <div class="split-meter" aria-hidden="true"><span id="long-meter"></span><span id="short-meter"></span></div>
+        </section>
+        <section class="exchange-panel" aria-labelledby="exchange-title">
+          <h2 id="exchange-title" data-copy="connections">Exchange connections</h2>
+          <ul class="exchange-list">
+            <li>
+              <span class="exchange-label"><span class="exchange-mark"><img class="exchange-icon" src="../assets/binance.png" width="18" height="18" alt=""></span><span>Binance</span></span>
+              <span class="exchange-state" id="state-binance">Connecting</span>
+            </li>
+            <li>
+              <span class="exchange-label"><span class="exchange-mark bybit-wordmark"><img class="bybit-dark" src="../assets/bybit-dark.png" width="30" height="12" alt=""><img class="bybit-light" src="../assets/bybit-light.png" width="30" height="12" alt=""></span><span>Bybit</span></span>
+              <span class="exchange-state" id="state-bybit">Connecting</span>
+            </li>
+            <li>
+              <span class="exchange-label"><span class="exchange-mark"><i class="exchange-glyph okx-glyph" aria-hidden="true"></i></span><span>OKX</span></span>
+              <span class="exchange-state" id="state-okx">Connecting</span>
+            </li>
+          </ul>
+        </section>
+      </aside>
+    </section>
+
+    <section class="feed-section" id="feed" aria-labelledby="feed-title">
+      <div class="feed-head">
+        <div><h2 id="feed-title" data-copy="feed">Liquidation feed</h2><p id="feed-count" aria-live="polite">0 alerts shown</p></div>
+        <button class="action clear-button" id="clear" type="button" data-copy="reset">Reset session</button>
+      </div>
+      <div class="feed-tools">
+        <div class="filters" role="group" aria-label="Alert filters" data-label="filters">
+          <button type="button" data-filter="all" aria-pressed="true" data-copy="all">All</button>
+          <button type="button" data-filter="long" aria-pressed="false"><i class="trend trend-long" aria-hidden="true">↗</i> Long</button>
+          <button type="button" data-filter="short" aria-pressed="false"><i class="trend trend-short" aria-hidden="true">↘</i> Short</button>
+          <select id="tier-filter" class="tier-select" aria-label="Filter by tier" data-label="tierFilter"><option value="" data-copy="allTiers">All tiers</option></select>
+        </div>
+        <label class="search-wrap"><span class="search-icon" aria-hidden="true"></span><span class="sr-only" data-copy="search">Search symbols</span><input id="search" type="search" placeholder="Search symbols" data-placeholder="search" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <div class="feed-table">
+        <table aria-labelledby="feed-title">
+          <thead><tr><th scope="col" data-copy="market">Market</th><th scope="col">Exchange</th><th scope="col" data-copy="side">Side</th><th scope="col" class="amount-col" data-copy="notional">Notional value</th><th scope="col" data-copy="category">Category</th><th scope="col" class="time-col" data-copy="time">Time</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div class="empty" id="empty"><strong>Waiting for the first alert</strong><span>Events worth $50,000 or more will appear here.</span></div>
+      </div>
+    </section>
+    <div class="archive-bar">
+      <span id="archive-status" data-copy="archiveUnavailable">History available when the collector is connected</span>
+      <button id="older" class="action" type="button" hidden><span aria-hidden="true">↓</span><span data-copy="older">Load older events</span></button>
+    </div>
+    <details class="coverage">
+      <summary data-copy="tierGuide">Liquidation tiers</summary>
+      <ul id="tier-guide" class="tier-guide"></ul>
+    </details>
+    <details class="coverage">
+      <summary data-copy="coverage">Data coverage</summary>
+      <p data-copy="coverageText">The radar shows Binance USDⓈ-M futures snapshots, 12 Bybit linear markets, and supported OKX swap and futures contracts. Volume and alert counts reflect events received by your device during the session.</p>
+    </details>
+  </main>
+
+  <footer class="shell footer">
+    <div class="footer-row">
+      <p class="copyright">© 2025–<time data-copyright-year datetime="2026">2026</time> byebyefunds</p>
+      <nav class="footer-links" aria-label="Footer" data-label="footerNav">
+        <a href="about/" data-copy="aboutNav">About Us</a>
+        <a href="mailto:email.dulinan@gmail.com" data-copy="businessLink">Business enquiries</a>
+      </nav>
+    </div>
+    <div class="footer-row footer-credit" lang="en">
+      <p>Made with <span class="credit-heart" aria-hidden="true">♥</span> love, <span aria-hidden="true">☕</span> coffee and <span aria-hidden="true">🤖</span> AI.</p>
+      <p>Powered by <strong>Mg-Project Indonesia</strong></p>
+    </div>
+    <p class="footer-note" data-copy="footer">Totals reflect events received in this session.</p>
+  </footer>
+  <noscript data-copy="noScript">Enable JavaScript to load the liquidation radar.</noscript>
+</body>
+</html>
