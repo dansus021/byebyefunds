@@ -55,6 +55,8 @@ h1, h2, p { margin: 0; }
 h1 { font-size: clamp(2.5rem, 5vw, 4.1rem); font-weight: 750; line-height: 1.04; letter-spacing: -.072em; }
 .title-dot { color: var(--lime); }
 .intro p { margin-top: 10px; color: var(--muted); line-height: 1.5; }
+.intro .tagline { color: var(--text); font-size: clamp(1.0625rem, 2vw, 1.25rem); font-weight: 650; letter-spacing: -.025em; line-height: 1.35; }
+.intro .tagline + p { margin-top: 5px; }
 .session-actions { display: flex; gap: 8px; flex-wrap: wrap; padding-bottom: 1px; }
 .action { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); padding: 0 13px; font-size: .875rem; font-weight: 650; white-space: nowrap; }
 .action:hover:not(:disabled) { border-color: #5b6b71; background: var(--raised); }
