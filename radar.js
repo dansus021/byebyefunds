@@ -23,7 +23,7 @@ const copy = {
   pause: ["Jeda feed","Pause feed"],
   resume: ["Lanjutkan feed","Resume feed"],
   sessionLimit: ["Ambang alert","Alert threshold"],
-  timezone: ["Jam lokal perangkat","Device local time"],
+  timezone: ["Jam Lokal Perangkat","Device Local Time"],
   summary: ["Ringkasan sesi","Session summary"],
   total: ["Total likuidasi","Total liquidations"],
   sessionVolume: ["Volume terpantau sesi ini","Volume tracked this session"],
@@ -122,9 +122,21 @@ function setFormats() {
       minimumFractionDigits: 0, maximumFractionDigits: 0,
     }),
     time: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }),
+    deviceTime: new Intl.DateTimeFormat(locale, {
+      year: "numeric", month: "short", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+    }),
     hourMinute: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
     date: new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }),
   };
+  updateDeviceClock();
+}
+
+function updateDeviceClock() {
+  const now = new Date();
+  const clock = $("device-clock");
+  clock.dateTime = now.toISOString();
+  clock.textContent = formats.deviceTime.format(now);
 }
 
 function validRate(record) {
@@ -699,7 +711,7 @@ $("sound").addEventListener("click", async () => {
 });
 $("clear").addEventListener("click", clearSession);
 $("search").addEventListener("input", renderFeed);
-$("tier-filter").append(...TIERS.map(({ name }) => new Option(name, name)));
+$("tier-filter").append(...TIERS.map(({ icon, name }) => new Option(icon + " " + name, name)));
 $("tier-filter").addEventListener("change", renderFeed);
 $("older").addEventListener("click", loadOlder);
 document.querySelectorAll("[data-filter]").forEach((button, _, buttons) => {
@@ -786,6 +798,7 @@ canvas.addEventListener("pointermove", hoverChart);
 canvas.addEventListener("pointerleave", leaveChart);
 new ResizeObserver(drawChart).observe(canvas);
 setFormats();
+setInterval(updateDeviceClock, 1000);
 setTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
 setInterval(drawChart, 15_000);
 setInterval(refreshRate, 5 * MINUTE);
