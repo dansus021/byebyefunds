@@ -18,7 +18,9 @@ const copy = {
   radar: ["Radar","Radar"],
   feed: ["Feed likuidasi","Liquidation feed"],
   language: ["Bahasa","Language"],
-  source: ["Sumber data","Data source"],
+  theme: ["Tema tampilan","Color theme"],
+  darkTheme: ["Gelap","Dark"],
+  lightTheme: ["Terang","Light"],
   title: ["Radar Likuidasi","Liquidation Radar"],
   description: ["Pantau likuidasi futures di Binance, Bybit, dan OKX.","Track futures liquidations across Binance, Bybit, and OKX."],
   soundOff: ["Suara mati","Sound off"],
@@ -48,9 +50,7 @@ const copy = {
   live: ["Terhubung","Connected"],
   offline: ["Coba ulang","Retrying"],
   paused: ["Dijeda","Paused"],
-  demo: ["Simulasi","Simulation"],
   sessionPaused: ["Feed dijeda","Feed paused"],
-  sessionDemo: ["Data simulasi","Simulated data"],
   sessionConnecting: ["Menghubungkan feed","Connecting to feeds"],
   sessionOffline: ["Feed belum terhubung","Feeds disconnected"],
   active: ["{count} dari 3 exchange aktif","{count} of 3 exchanges active"],
@@ -77,7 +77,6 @@ const copy = {
   noScript: ["Aktifkan JavaScript untuk memuat radar likuidasi.","Enable JavaScript to load the liquidation radar."],
   fxPending: ["Memuat kurs IDR","Loading the IDR rate"],
   fxError: ["Kurs IDR tidak tersedia","IDR rate unavailable"],
-  fxDemo: ["Kurs simulasi {rate} per USD","Demo rate {rate} per USD"],
   fxDate: ["Kurs IDR {date}","IDR rate {date}"],
   coverage: ["Cakupan data","Data coverage"],
   coverageText: ["Radar menampilkan snapshot likuidasi futures Binance USDⓈ-M, 12 pasar Bybit linear, serta kontrak swap dan futures OKX yang didukung. Volume dan jumlah alert dihitung dari event yang diterima perangkat selama sesi.","The radar shows Binance USDⓈ-M futures snapshots, 12 Bybit linear markets, and supported OKX swap and futures contracts. Volume and alert counts reflect events received by your device during the session."],
@@ -98,14 +97,12 @@ const metadata = {
 };
 const SITE_URL = "https://dansus021.github.io/byebyefunds/";
 const RATE_URL = "https://api.frankfurter.dev/v2/rate/USD/IDR";
-const SIMULATED_RATE = 16_500;
 const scriptRoot = new URL(".", document.currentScript.src);
 const localFile = location.protocol === "file:";
 const localeUrls = {
   id: new URL(localFile ? "index.html" : "./", scriptRoot),
   en: new URL(localFile ? "en/index.html" : "en/", scriptRoot),
 };
-const stateLabels = { connecting: "connecting", waiting: "waiting", live: "live", offline: "offline", paused: "paused", demo: "demo" };
 let language = document.documentElement.lang === "en" ? "en" : "id";
 let formats;
 let fxLoading = false;
@@ -144,7 +141,7 @@ function readRate() {
   }
 }
 async function refreshRate() {
-  if (language !== "id" || mode !== "live" || fxLoading ||
+  if (language !== "id" || fxLoading ||
       (validRate(knownRate) && Date.now() - knownRate.checked < 60 * MINUTE)) return;
   fxLoading = true;
   queueRender();
@@ -164,7 +161,6 @@ async function refreshRate() {
 }
 function currencyRate() {
   if (language === "en") return 1;
-  if (mode === "demo") return SIMULATED_RATE;
   return validRate(knownRate) ? knownRate.rate : 0;
 }
 
@@ -176,16 +172,14 @@ const sources = new Map();
 const rows = [];
 const volumes = new Map();
 let totals = blankTotals();
-let mode;
 let paused = false;
 let filter = "all";
 let range = 30;
 let sound = false;
 let audio;
-let demoTimer;
-let demoStep = 0;
 let renderFrame;
 let chartView;
+let chartColors;
 let hoveredBar = -1;
 
 function blankTotals() {
@@ -206,7 +200,7 @@ function compact(usd) {
   return prefix + formats.decimal.format(value / (1000 ** power)) + units[power - 1];
 }
 
-function addAlert(exchange, symbol, side, notional, timestamp, audible = true) {
+function addAlert(exchange, symbol, side, notional, timestamp) {
   if (paused || !symbol || !["long", "short"].includes(side) ||
       !Number.isFinite(notional) || notional < MIN_ALERT) return;
   let stamp = Number(timestamp);
@@ -235,7 +229,7 @@ function addAlert(exchange, symbol, side, notional, timestamp, audible = true) {
   else rows.splice(position, 0, alert);
   if (rows.length > MAX_ROWS) rows.pop();
 
-  if (sound && audible) playAlert(category);
+  if (sound) playAlert(category);
   queueRender();
 }
 
@@ -277,8 +271,7 @@ function render() {
   const rate = $("fx-rate");
   rate.hidden = language === "en";
   if (!rate.hidden) {
-    if (mode === "demo") rate.textContent = t("fxDemo", { rate: money(1) });
-    else if (validRate(knownRate)) rate.textContent = t("fxDate", { date: formats.date.format(new Date(knownRate.date)) });
+    if (validRate(knownRate)) rate.textContent = t("fxDate", { date: formats.date.format(new Date(knownRate.date)) });
     else rate.textContent = t(fxLoading ? "fxPending" : "fxError");
   }
   const long = totals.total ? Math.round(100 * totals.long / totals.total) : 0;
@@ -397,12 +390,12 @@ function drawChart() {
   chartView = { left, right, data, step, width };
 
   ctx.font = (width < 430 ? "10" : "11") + 'px "IBM Plex Mono", Consolas, monospace';
-  ctx.fillStyle = "#a4aeb5";
+  ctx.fillStyle = chartColors.label;
   ctx.textBaseline = "middle";
   ctx.textAlign = "right";
   [1, .5, 0, -.5, -1].forEach((fraction) => {
     const y = center - half * fraction;
-    ctx.strokeStyle = fraction ? "#29323a" : "#4d5a61";
+    ctx.strokeStyle = fraction ? chartColors.grid : chartColors.baseline;
     ctx.setLineDash(fraction ? [2, 4] : []);
     ctx.beginPath();
     ctx.moveTo(left, y);
@@ -420,21 +413,21 @@ function drawChart() {
   data.forEach((entry, index) => {
     const x = left + step * (index + .5);
     if (index === hoveredBar) {
-      ctx.fillStyle = "#ffffff0c";
+      ctx.fillStyle = chartColors.hover;
       ctx.fillRect(x - step / 2, top, step, bottom - top);
     }
     if (entry.short) {
       const size = Math.max(2, half * entry.short / maximum);
-      ctx.fillStyle = "#b8ff2c";
+      ctx.fillStyle = chartColors.short;
       ctx.fillRect(x - bar / 2, center - size, bar, size);
     }
     if (entry.long) {
       const size = Math.max(2, half * entry.long / maximum);
-      ctx.fillStyle = "#fd938b";
+      ctx.fillStyle = chartColors.long;
       ctx.fillRect(x - bar / 2, center, bar, size);
     }
     if (timeLabels.includes(index)) {
-      ctx.fillStyle = "#a4aeb5";
+      ctx.fillStyle = chartColors.label;
       ctx.textAlign = index === 0 ? "left" : index === 14 ? "right" : "center";
       const labelX = index === 0 ? left : index === 14 ? right : x;
       ctx.fillText(formats.hourMinute.format(entry.stamp), labelX, height - 13);
@@ -467,45 +460,6 @@ function leaveChart() {
   drawChart();
 }
 
-const demoRows = [
-  [1, "Binance", "BTCUSDT", "long", 238_400],
-  [2, "Bybit", "ETHUSDT", "short", 138_600],
-  [3, "OKX", "SOL-USDT-SWAP", "long", 82_500],
-  [4, "Binance", "ETHUSDT", "long", 315_200],
-  [5, "Bybit", "XRPUSDT", "short", 57_240],
-  [6, "Binance", "SOLUSDT", "short", 263_900],
-  [8, "OKX", "BTC-USDT-SWAP", "short", 186_400],
-  [10, "Bybit", "BTCUSDT", "long", 541_200],
-  [11, "Binance", "DOGEUSDT", "long", 111_300],
-  [12, "Bybit", "SOLUSDT", "short", 119_500],
-  [14, "OKX", "ETH-USDT-SWAP", "short", 418_800],
-  [16, "Binance", "BTCUSDT", "long", 1_084_500],
-  [17, "Bybit", "BNBUSDT", "short", 299_100],
-  [19, "Binance", "XRPUSDT", "short", 171_400],
-  [21, "OKX", "BTC-USDT-SWAP", "long", 365_200],
-  [22, "Bybit", "LINKUSDT", "long", 104_900],
-  [24, "Binance", "ETHUSDT", "short", 289_100],
-  [25, "OKX", "SOL-USDT-SWAP", "long", 127_300],
-  [27, "Bybit", "AVAXUSDT", "short", 95_700],
-  [29, "Binance", "BTCUSDT", "long", 209_100],
-  [34, "Bybit", "ETHUSDT", "long", 97_800],
-  [42, "OKX", "BTC-USDT-SWAP", "short", 214_300],
-  [51, "Binance", "SOLUSDT", "long", 153_400],
-];
-function startDemo(seed = false) {
-  if (seed) {
-    const now = Date.now();
-    for (const [minutes, exchange, symbol, side, usd] of demoRows) {
-      addAlert(exchange, symbol, side, usd, now - minutes * MINUTE, false);
-    }
-    demoStep = 0;
-  }
-  clearInterval(demoTimer);
-  demoTimer = setInterval(() => {
-    const [, exchange, symbol, side, amount] = demoRows[demoStep++ % demoRows.length];
-    addAlert(exchange, symbol, side, amount, Date.now());
-  }, 22_000);
-}
 function clearSession() {
   rows.length = 0;
   volumes.clear();
@@ -517,17 +471,16 @@ function renderConnectionState() {
   let active = 0;
   let connecting = false;
   for (const exchange of EXCHANGES) {
-    const state = paused ? "paused" : mode === "demo" ? "demo" : sources.get(exchange)?.state ?? "connecting";
+    const state = paused ? "paused" : sources.get(exchange)?.state ?? "connecting";
     if (state === "live") active++;
     if (state === "connecting" || state === "waiting") connecting = true;
     const node = $("state-" + exchange.toLowerCase());
     node.dataset.state = state;
-    node.textContent = t(stateLabels[state]);
+    node.textContent = t(state);
   }
-  const state = paused ? "paused" : mode === "demo" ? "demo" : active ? "live" : connecting ? "connecting" : "offline";
+  const state = paused ? "paused" : active ? "live" : connecting ? "connecting" : "offline";
   const labels = {
     paused: t("sessionPaused"),
-    demo: t("sessionDemo"),
     live: t("active", { count: active }),
     connecting: t("sessionConnecting"),
     offline: t("sessionOffline"),
@@ -648,7 +601,7 @@ function startFeeds() {
 async function openSource(source) {
   const { exchange } = source;
   const config = feedConfig[exchange];
-  const isCurrent = () => sources.get(exchange) === source && !paused && mode === "live";
+  const isCurrent = () => sources.get(exchange) === source && !paused;
   if (!isCurrent()) return;
   source.state = "connecting";
   source.acknowledged.clear();
@@ -714,30 +667,24 @@ async function openSource(source) {
   socket.addEventListener("error", () => { if (isOpen()) reconnect(); });
 }
 
-function setMode(next, updateUrl = false) {
-  if (mode === next) return;
-  stopFeeds();
-  clearInterval(demoTimer);
-  mode = next;
-  paused = false;
-  clearSession();
-  updatePause();
-  document.querySelectorAll("[data-mode]").forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
-  });
-  if (updateUrl) {
-    const url = new URL(location.href);
-    if (mode === "demo") url.searchParams.set("mode", "demo");
-    else url.searchParams.delete("mode");
-    history.replaceState(null, "", url);
-    updateLocaleLinks();
+const themeButtons = document.querySelectorAll("[data-theme-choice]");
+function setTheme(theme) {
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  for (const button of themeButtons) {
+    button.setAttribute("aria-pressed", String(button.dataset.themeChoice === theme));
   }
-  if (mode === "demo") startDemo(true);
-  else {
-    startFeeds();
-    void refreshRate();
-  }
-  renderConnectionState();
+  const style = getComputedStyle(root);
+  document.querySelector('meta[name="theme-color"]').content = style.getPropertyValue("--bg").trim();
+  chartColors = {
+    label: style.getPropertyValue("--muted").trim(),
+    grid: style.getPropertyValue("--chart-grid").trim(),
+    baseline: style.getPropertyValue("--chart-baseline").trim(),
+    hover: style.getPropertyValue("--chart-hover").trim(),
+    long: style.getPropertyValue("--chart-long").trim(),
+    short: style.getPropertyValue("--chart-short").trim(),
+  };
+  drawChart();
 }
 function updatePause() {
   $("pause").setAttribute("aria-pressed", String(paused));
@@ -746,10 +693,7 @@ function updatePause() {
 $("pause").addEventListener("click", () => {
   paused = !paused;
   updatePause();
-  if (paused) {
-    stopFeeds();
-    clearInterval(demoTimer);
-  } else if (mode === "demo") startDemo();
+  if (paused) stopFeeds();
   else startFeeds();
   renderConnectionState();
 });
@@ -783,8 +727,12 @@ document.querySelectorAll("[data-range]").forEach((button, _, buttons) => {
     leaveChart();
   });
 });
-document.querySelectorAll("[data-mode]").forEach((button) => {
-  button.addEventListener("click", () => setMode(button.dataset.mode, true));
+themeButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    const theme = button.dataset.themeChoice;
+    setTheme(theme);
+    try { localStorage.setItem("byebyefunds-theme", theme); } catch { /* Storage is optional. */ }
+  });
 });
 function setLanguage(next) {
   language = next;
@@ -812,7 +760,7 @@ function setLanguage(next) {
   structuredData.textContent = JSON.stringify(application);
   $("sound-label").textContent = t(sound ? "soundOn" : "soundOff");
   updatePause();
-  if (mode) renderConnectionState();
+  renderConnectionState();
   leaveChart();
   queueRender();
   void refreshRate();
@@ -849,9 +797,17 @@ canvas.addEventListener("pointermove", hoverChart);
 canvas.addEventListener("pointerleave", leaveChart);
 new ResizeObserver(drawChart).observe(canvas);
 setFormats();
+setTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
 setInterval(drawChart, 15_000);
 setInterval(refreshRate, 5 * MINUTE);
 document.fonts?.ready.then(drawChart);
 window.addEventListener("hashchange", updateLocaleLinks);
+const currentUrl = new URL(location.href);
+if (currentUrl.searchParams.get("mode") === "demo") {
+  currentUrl.searchParams.delete("mode");
+  try { history.replaceState(null, "", currentUrl); } catch { /* The old link still opens the live feed. */ }
+}
 updateLocaleLinks();
-setMode(new URLSearchParams(location.search).get("mode") === "demo" ? "demo" : "live");
+startFeeds();
+void refreshRate();
+queueRender();
