@@ -30,6 +30,7 @@
       }
     } catch { /* Storage is optional. */ }
   </script>
+  <script src="market.js" defer></script>
   <script src="radar.js" defer></script>
 </head>
 <body>
@@ -37,7 +38,7 @@
   <header class="site-header">
     <div class="shell header-inner">
       <a class="brand" href="#radar" aria-label="byebyefunds, ke radar" data-label="brand">
-        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
         <span>byebyefunds</span>
       </a>
       <nav class="site-nav" aria-label="Navigasi utama" data-label="nav">
@@ -81,8 +82,8 @@
       <dl class="metrics">
         <div class="metric metric-volume"><dt data-copy="total">Total likuidasi</dt><dd id="total">Rp0</dd><span data-copy="sessionVolume">Volume terpantau sesi ini</span></div>
         <div class="metric"><dt data-copy="count">Jumlah alert</dt><dd id="count">0</dd><span data-copy="above">Di atas ambang alert</span></div>
-        <div class="metric"><dt>Whale</dt><dd id="whales">0</dd><span><span data-copy="events">Event</span> ≥ <span id="whale-threshold">—</span></span></div>
-        <div class="metric"><dt>Mega whale</dt><dd id="megas">0</dd><span><span data-copy="events">Event</span> ≥ <span id="mega-threshold">—</span></span></div>
+        <div class="metric"><dt><span aria-hidden="true" class="metric-icon">↗</span><span data-copy="largest">Alert terbesar</span></dt><dd id="largest">—</dd><span data-copy="duringSession">Dalam sesi ini</span></div>
+        <div class="metric"><dt><span aria-hidden="true" class="metric-icon">◈</span><span data-copy="highestTier">Tier tertinggi</span></dt><dd id="highest-tier">—</dd><span data-copy="bySize">Berdasarkan nilai nosional</span></div>
       </dl>
     </section>
 
@@ -110,14 +111,14 @@
         <section class="split-panel" aria-labelledby="split-title">
           <h2 id="split-title">Long / Short</h2>
           <p data-copy="share">Pangsa volume sesi ini</p>
-          <div class="split-values"><div><span>Long</span><strong id="long-share">0%</strong></div><div><span>Short</span><strong id="short-share">0%</strong></div></div>
+          <div class="split-values"><div><span><i class="trend trend-long" aria-hidden="true">↗</i> Long</span><strong id="long-share">0%</strong></div><div><span><i class="trend trend-short" aria-hidden="true">↘</i> Short</span><strong id="short-share">0%</strong></div></div>
           <div class="split-meter" aria-hidden="true"><span id="long-meter"></span><span id="short-meter"></span></div>
         </section>
         <section class="exchange-panel" aria-labelledby="exchange-title">
           <h2 id="exchange-title" data-copy="connections">Koneksi exchange</h2>
           <ul class="exchange-list">
-            <li><span><i class="exchange-glyph binance-glyph" aria-hidden="true"></i>Binance</span><span class="exchange-state" id="state-binance">Menghubungkan</span></li>
-            <li><span><i class="exchange-glyph bybit-glyph" aria-hidden="true"></i>Bybit</span><span class="exchange-state" id="state-bybit">Menghubungkan</span></li>
+            <li><span><img class="exchange-icon" src="assets/binance.png" width="18" height="18" alt="">Binance</span><span class="exchange-state" id="state-binance">Menghubungkan</span></li>
+            <li><span class="bybit-wordmark"><img class="bybit-dark" src="assets/bybit-dark.png" width="43" height="16" alt="Bybit"><img class="bybit-light" src="assets/bybit-light.png" width="43" height="16" alt="Bybit"></span><span class="exchange-state" id="state-bybit">Menghubungkan</span></li>
             <li><span><i class="exchange-glyph okx-glyph" aria-hidden="true"></i>OKX</span><span class="exchange-state" id="state-okx">Menghubungkan</span></li>
           </ul>
         </section>
@@ -132,10 +133,9 @@
       <div class="feed-tools">
         <div class="filters" role="group" aria-label="Filter alert" data-label="filters">
           <button type="button" data-filter="all" aria-pressed="true" data-copy="all">Semua</button>
-          <button type="button" data-filter="long" aria-pressed="false">Long</button>
-          <button type="button" data-filter="short" aria-pressed="false">Short</button>
-          <button type="button" data-filter="whale" aria-pressed="false">Whale+</button>
-          <button type="button" data-filter="mega" aria-pressed="false">Mega whale</button>
+          <button type="button" data-filter="long" aria-pressed="false"><i class="trend trend-long" aria-hidden="true">↗</i> Long</button>
+          <button type="button" data-filter="short" aria-pressed="false"><i class="trend trend-short" aria-hidden="true">↘</i> Short</button>
+          <label class="tier-select"><span aria-hidden="true">◈</span><select id="tier-filter" aria-label="Filter tier" data-label="tierFilter"><option value="" data-copy="allTiers">Semua tier</option></select></label>
         </div>
         <label class="search-wrap"><span class="search-icon" aria-hidden="true"></span><span class="sr-only" data-copy="search">Cari simbol</span><input id="search" type="search" placeholder="Cari simbol" data-placeholder="search" autocomplete="off" spellcheck="false"></label>
       </div>
@@ -147,6 +147,14 @@
         <div class="empty" id="empty"><strong>Menunggu alert pertama</strong><span>Alert yang melewati ambang akan muncul di sini.</span></div>
       </div>
     </section>
+    <div class="archive-bar">
+      <span id="archive-status" data-copy="archiveUnavailable">Riwayat tersedia saat collector terhubung</span>
+      <button id="older" class="action" type="button" hidden><span aria-hidden="true">↓</span><span data-copy="older">Muat event lama</span></button>
+    </div>
+    <details class="coverage">
+      <summary data-copy="tierGuide">Tier likuidasi</summary>
+      <ul id="tier-guide" class="tier-guide"></ul>
+    </details>
     <details class="coverage">
       <summary data-copy="coverage">Cakupan data</summary>
       <p data-copy="coverageText">Radar menampilkan snapshot likuidasi futures Binance USDⓈ-M, 12 pasar Bybit linear, serta kontrak swap dan futures OKX yang didukung. Volume dan jumlah alert dihitung dari event yang diterima perangkat selama sesi.</p>

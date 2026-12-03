@@ -30,6 +30,7 @@
       }
     } catch { /* Storage is optional. */ }
   </script>
+  <script src="../market.js" defer></script>
   <script src="../radar.js" defer></script>
 </head>
 <body>
@@ -37,7 +38,7 @@
   <header class="site-header">
     <div class="shell header-inner">
       <a class="brand" href="#radar" aria-label="byebyefunds, go to radar" data-label="brand">
-        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
         <span>byebyefunds</span>
       </a>
       <nav class="site-nav" aria-label="Main navigation" data-label="nav">
@@ -81,8 +82,8 @@
       <dl class="metrics">
         <div class="metric metric-volume"><dt data-copy="total">Total liquidations</dt><dd id="total">$0</dd><span data-copy="sessionVolume">Volume tracked this session</span></div>
         <div class="metric"><dt data-copy="count">Alert count</dt><dd id="count">0</dd><span data-copy="above">Above the alert threshold</span></div>
-        <div class="metric"><dt>Whale</dt><dd id="whales">0</dd><span><span data-copy="events">Events</span> ≥ <span id="whale-threshold">$250,000</span></span></div>
-        <div class="metric"><dt>Mega whale</dt><dd id="megas">0</dd><span><span data-copy="events">Events</span> ≥ <span id="mega-threshold">$1,000,000</span></span></div>
+        <div class="metric"><dt><span aria-hidden="true" class="metric-icon">↗</span><span data-copy="largest">Largest alert</span></dt><dd id="largest">—</dd><span data-copy="duringSession">During this session</span></div>
+        <div class="metric"><dt><span aria-hidden="true" class="metric-icon">◈</span><span data-copy="highestTier">Highest tier</span></dt><dd id="highest-tier">—</dd><span data-copy="bySize">By notional value</span></div>
       </dl>
     </section>
 
@@ -110,14 +111,14 @@
         <section class="split-panel" aria-labelledby="split-title">
           <h2 id="split-title">Long / Short</h2>
           <p data-copy="share">Share of session volume</p>
-          <div class="split-values"><div><span>Long</span><strong id="long-share">0%</strong></div><div><span>Short</span><strong id="short-share">0%</strong></div></div>
+          <div class="split-values"><div><span><i class="trend trend-long" aria-hidden="true">↗</i> Long</span><strong id="long-share">0%</strong></div><div><span><i class="trend trend-short" aria-hidden="true">↘</i> Short</span><strong id="short-share">0%</strong></div></div>
           <div class="split-meter" aria-hidden="true"><span id="long-meter"></span><span id="short-meter"></span></div>
         </section>
         <section class="exchange-panel" aria-labelledby="exchange-title">
           <h2 id="exchange-title" data-copy="connections">Exchange connections</h2>
           <ul class="exchange-list">
-            <li><span><i class="exchange-glyph binance-glyph" aria-hidden="true"></i>Binance</span><span class="exchange-state" id="state-binance">Connecting</span></li>
-            <li><span><i class="exchange-glyph bybit-glyph" aria-hidden="true"></i>Bybit</span><span class="exchange-state" id="state-bybit">Connecting</span></li>
+            <li><span><img class="exchange-icon" src="../assets/binance.png" width="18" height="18" alt="">Binance</span><span class="exchange-state" id="state-binance">Connecting</span></li>
+            <li><span class="bybit-wordmark"><img class="bybit-dark" src="../assets/bybit-dark.png" width="43" height="16" alt="Bybit"><img class="bybit-light" src="../assets/bybit-light.png" width="43" height="16" alt="Bybit"></span><span class="exchange-state" id="state-bybit">Connecting</span></li>
             <li><span><i class="exchange-glyph okx-glyph" aria-hidden="true"></i>OKX</span><span class="exchange-state" id="state-okx">Connecting</span></li>
           </ul>
         </section>
@@ -132,10 +133,9 @@
       <div class="feed-tools">
         <div class="filters" role="group" aria-label="Alert filters" data-label="filters">
           <button type="button" data-filter="all" aria-pressed="true" data-copy="all">All</button>
-          <button type="button" data-filter="long" aria-pressed="false">Long</button>
-          <button type="button" data-filter="short" aria-pressed="false">Short</button>
-          <button type="button" data-filter="whale" aria-pressed="false">Whale+</button>
-          <button type="button" data-filter="mega" aria-pressed="false">Mega whale</button>
+          <button type="button" data-filter="long" aria-pressed="false"><i class="trend trend-long" aria-hidden="true">↗</i> Long</button>
+          <button type="button" data-filter="short" aria-pressed="false"><i class="trend trend-short" aria-hidden="true">↘</i> Short</button>
+          <label class="tier-select"><span aria-hidden="true">◈</span><select id="tier-filter" aria-label="Filter by tier" data-label="tierFilter"><option value="" data-copy="allTiers">All tiers</option></select></label>
         </div>
         <label class="search-wrap"><span class="search-icon" aria-hidden="true"></span><span class="sr-only" data-copy="search">Search symbols</span><input id="search" type="search" placeholder="Search symbols" data-placeholder="search" autocomplete="off" spellcheck="false"></label>
       </div>
@@ -147,6 +147,14 @@
         <div class="empty" id="empty"><strong>Waiting for the first alert</strong><span>Events worth $50,000 or more will appear here.</span></div>
       </div>
     </section>
+    <div class="archive-bar">
+      <span id="archive-status" data-copy="archiveUnavailable">History available when the collector is connected</span>
+      <button id="older" class="action" type="button" hidden><span aria-hidden="true">↓</span><span data-copy="older">Load older events</span></button>
+    </div>
+    <details class="coverage">
+      <summary data-copy="tierGuide">Liquidation tiers</summary>
+      <ul id="tier-guide" class="tier-guide"></ul>
+    </details>
     <details class="coverage">
       <summary data-copy="coverage">Data coverage</summary>
       <p data-copy="coverageText">The radar shows Binance USDⓈ-M futures snapshots, 12 Bybit linear markets, and supported OKX swap and futures contracts. Volume and alert counts reflect events received by your device during the session.</p>

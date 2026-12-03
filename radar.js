@@ -1,16 +1,10 @@
 "use strict";
 
-const MIN_ALERT = 50_000;
-const WHALE = 250_000;
-const MEGA = 1_000_000;
+const { EXCHANGES, TIERS, MIN_ALERT, RETENTION_DAYS, classify, createCollector } = globalThis.ByeByeMarket;
 const MINUTE = 60_000;
-const EXCHANGES = ["Binance", "Bybit", "OKX"];
 const MAX_ROWS = 600;
 const SHOW_ROWS = 60;
-const bybitSymbols = [
-  "BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT", "BNBUSDT",
-  "ADAUSDT", "AVAXUSDT", "LINKUSDT", "LTCUSDT", "TONUSDT", "TRXUSDT",
-];
+const coinIcons = new Set(["BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "ADA", "AVAX", "LINK", "LTC", "TON", "TRX"]);
 const copy = {
   skip: ["Ke radar","Skip to radar"],
   brand: ["byebyefunds, ke radar","byebyefunds, go to radar"],
@@ -35,9 +29,17 @@ const copy = {
   sessionVolume: ["Volume terpantau sesi ini","Volume tracked this session"],
   count: ["Jumlah alert","Alert count"],
   above: ["Di atas ambang alert","Above the alert threshold"],
-  whale: ["Whale","Whale"],
-  mega: ["Mega whale","Mega whale"],
-  events: ["Event","Events"],
+  largest: ["Alert terbesar","Largest alert"],
+  highestTier: ["Tier tertinggi","Highest tier"],
+  duringSession: ["Dalam sesi ini","During this session"],
+  bySize: ["Berdasarkan nilai nosional","By notional value"],
+  tierFilter: ["Filter tier","Filter by tier"],
+  allTiers: ["Semua tier","All tiers"],
+  tierGuide: ["Tier likuidasi","Liquidation tiers"],
+  older: ["Muat event lama","Load older events"],
+  archiveAvailable: ["Riwayat {days} hari","{days}-day history"],
+  archiveUnavailable: ["Riwayat tersedia saat collector terhubung","History available when the collector is connected"],
+  archiveError: ["Riwayat gagal dimuat. Coba lagi.","History could not load. Try again."],
   volume: ["Volume likuidasi","Liquidation volume"],
   interval: ["Nilai likuidasi per interval","Liquidation notional by interval"],
   range: ["Rentang grafik","Chart range"],
@@ -63,7 +65,7 @@ const copy = {
   market: ["Pasar","Market"],
   side: ["Sisi","Side"],
   notional: ["Nilai nosional","Notional value"],
-  category: ["Kategori","Category"],
+  category: ["Tier","Tier"],
   time: ["Waktu","Time"],
   noMatches: ["Tidak ada alert yang cocok","No matching alerts"],
   searchHelp: ["Ubah filter atau kata kunci pencarian.","Change the filter or search term."],
@@ -72,7 +74,6 @@ const copy = {
   emptyNoRate: ["Alert yang melewati ambang akan muncul di sini.","Alerts above the threshold will appear here."],
   chart: ["Grafik {range} menit. Long {long}. Short {short}.","{range}-minute chart. Long {long}. Short {short}."],
   chartInit: ["Grafik volume likuidasi long dan short","Long and short liquidation volume chart"],
-  regular: ["Reguler","Regular"],
   footer: ["Ringkasan dihitung dari event yang diterima dalam sesi ini.","Totals reflect events received in this session."],
   noScript: ["Aktifkan JavaScript untuk memuat radar likuidasi.","Enable JavaScript to load the liquidation radar."],
   fxPending: ["Memuat kurs IDR","Loading the IDR rate"],
@@ -168,9 +169,20 @@ const $ = (id) => document.getElementById(id);
 const canvas = $("chart");
 const ctx = canvas.getContext("2d");
 const chartTooltip = $("chart-tooltip");
-const sources = new Map();
+const connectionStates = new Map();
 const rows = [];
 const volumes = new Map();
+const archiveItems = new Map();
+const archiveApi = new URL("api/", scriptRoot);
+const received = new Set();
+let visibleRows = SHOW_ROWS;
+let archiveBefore = null;
+let olderRequested = false;
+let archiveReady = false;
+let archiveLoading = false;
+let archiveError = false;
+let feedGeneration = 0;
+let liveStream;
 let totals = blankTotals();
 let paused = false;
 let filter = "all";
@@ -183,7 +195,7 @@ let chartColors;
 let hoveredBar = -1;
 
 function blankTotals() {
-  return { total: 0, count: 0, whales: 0, megas: 0, long: 0, short: 0 };
+  return { total: 0, count: 0, largest: 0, long: 0, short: 0 };
 }
 function money(usd) {
   const rate = currencyRate();
@@ -200,17 +212,14 @@ function compact(usd) {
   return prefix + formats.decimal.format(value / (1000 ** power)) + units[power - 1];
 }
 
-function addAlert(exchange, symbol, side, notional, timestamp) {
-  if (paused || !symbol || !["long", "short"].includes(side) ||
-      !Number.isFinite(notional) || notional < MIN_ALERT) return;
-  let stamp = Number(timestamp);
-  if (!Number.isFinite(stamp) || stamp <= 0 || stamp > Date.now() + MINUTE) stamp = Date.now();
-  const category = notional >= MEGA ? "mega" : notional >= WHALE ? "whale" : "regular";
+function addAlert(alert) {
+  if (paused || received.has(alert.uid)) return;
+  const { stamp, notional, side } = alert;
+  received.add(alert.uid);
   totals.total += notional;
   totals.count++;
   totals[side] += notional;
-  if (category !== "regular") totals.whales++;
-  if (category === "mega") totals.megas++;
+  totals.largest = Math.max(totals.largest, notional);
 
   const minute = Math.floor(stamp / MINUTE);
   const cutoff = Math.floor(Date.now() / MINUTE) - 60;
@@ -223,22 +232,21 @@ function addAlert(exchange, symbol, side, notional, timestamp) {
     if (key < cutoff) volumes.delete(key);
   }
 
-  const alert = { exchange, symbol, side, notional, stamp, category };
   const position = rows.findIndex((row) => row.stamp <= stamp);
   if (position < 0) rows.push(alert);
   else rows.splice(position, 0, alert);
-  if (rows.length > MAX_ROWS) rows.pop();
+  if (rows.length > MAX_ROWS) received.delete(rows.pop().uid);
 
-  if (sound) playAlert(category);
+  if (sound) playAlert(classify(notional).min);
   queueRender();
 }
 
-function playAlert(category) {
+function playAlert(threshold) {
   if (audio?.state !== "running") return;
   const oscillator = audio.createOscillator();
   const gain = audio.createGain();
   const now = audio.currentTime;
-  oscillator.frequency.value = category === "mega" ? 620 : category === "whale" ? 510 : 420;
+  oscillator.frequency.value = threshold >= 1_000_000 ? 620 : threshold >= 250_000 ? 510 : 420;
   gain.gain.setValueAtTime(.072, now);
   gain.gain.exponentialRampToValueAtTime(.0001, now + .16);
   oscillator.connect(gain);
@@ -263,11 +271,12 @@ function render() {
   $("total").textContent = compact(totals.total);
   $("total").title = money(totals.total);
   $("count").textContent = formats.integer.format(totals.count);
-  $("whales").textContent = formats.integer.format(totals.whales);
-  $("megas").textContent = formats.integer.format(totals.megas);
+  $("largest").textContent = totals.largest ? compact(totals.largest) : "—";
+  $("largest").title = totals.largest ? money(totals.largest) : "";
+  const peakTier = classify(totals.largest);
+  $("highest-tier").replaceChildren(...(peakTier ? [tierLabel(peakTier)] : ["—"]));
   $("alert-threshold").textContent = money(MIN_ALERT);
-  $("whale-threshold").textContent = money(WHALE);
-  $("mega-threshold").textContent = money(MEGA);
+  renderTierGuide();
   const rate = $("fx-rate");
   rate.hidden = language === "en";
   if (!rate.hidden) {
@@ -302,28 +311,84 @@ function span(className, value) {
   node.textContent = value;
   return node;
 }
+function logo(file, className, alt = "") {
+  const image = document.createElement("img");
+  image.src = new URL("assets/" + file, scriptRoot);
+  image.className = className;
+  image.alt = alt;
+  image.decoding = "async";
+  return image;
+}
+function exchangeLogo(exchange) {
+  const node = span("exchange-name", "");
+  if (exchange === "Bybit") {
+    node.classList.add("bybit-wordmark");
+    node.append(logo("bybit-dark.png", "bybit-dark", exchange), logo("bybit-light.png", "bybit-light", exchange));
+  } else {
+    const icon = exchange === "Binance" ? logo("binance.png", "exchange-icon") : span("exchange-glyph okx-glyph", "");
+    icon.setAttribute("aria-hidden", "true");
+    node.append(icon, exchange);
+  }
+  return node;
+}
+function tickerSymbol(base, quote) {
+  const icon = coinIcons.has(base) ? logo("coins/" + base.toLowerCase() + ".png", "token-icon") : span("token-icon", base[0]);
+  icon.setAttribute("aria-hidden", "true");
+  const symbol = span("market-ident", "");
+  const label = span("market-symbol", base);
+  if (quote) label.append(span("market-contract", quote));
+  symbol.append(icon, label);
+  return symbol;
+}
+function tierLabel(tier, className = "") {
+  const label = span(className, "");
+  const icon = span("tier-icon", tier.icon);
+  icon.setAttribute("aria-hidden", "true");
+  label.append(icon, tier.name);
+  return label;
+}
+function renderTierGuide() {
+  const guide = TIERS.map((tier) => {
+    const item = document.createElement("li");
+    item.append(tierLabel(tier), span("", currencyRate() ? "≥ " + money(tier.min) : "—"));
+    return item;
+  });
+  $("tier-guide").replaceChildren(...guide);
+}
 function renderFeed() {
   const query = $("search").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const matching = rows.filter((row) => {
-    const matchCategory = filter === "all" || filter === row.side ||
-      filter === row.category || (filter === "whale" && row.category === "mega");
-    return matchCategory && row.symbol.replace(/[^A-Z0-9]/g, "").includes(query);
-  });
-  const shown = matching.slice(0, SHOW_ROWS);
+  const tierFilter = $("tier-filter").value;
+  const events = [...rows, ...[...archiveItems.values()].filter((item) => !received.has(item.uid))]
+    .sort((left, right) => right.stamp - left.stamp);
+  const matching = events.filter((row) =>
+    (filter === "all" || filter === row.side) &&
+    (!tierFilter || classify(row.notional)?.name === tierFilter) &&
+    row.symbol.replace(/[^A-Z0-9]/g, "").includes(query)
+  );
+  const shown = matching.slice(0, visibleRows);
   const fragment = document.createDocumentFragment();
   for (const alert of shown) {
     const row = document.createElement("tr");
     const [base, quote] = splitSymbol(alert.symbol);
-    const symbol = appendCell(row, "", span("market-symbol", base));
-    symbol.title = alert.symbol;
-    if (quote) symbol.append(span("market-contract", quote));
-    const clock = formats.time.format(alert.stamp);
-    const exchange = appendCell(row, "", alert.exchange);
+    appendCell(row, "", tickerSymbol(base, quote)).title = alert.symbol;
+    const date = new Date(alert.stamp);
+    const clock = (date.toDateString() === new Date().toDateString() ? "" : formats.date.format(date) + " ") + formats.time.format(date);
+    const exchange = appendCell(row, "", exchangeLogo(alert.exchange));
     exchange.append(span("mobile-time", clock));
-    const side = alert.side === "long" ? "Long" : "Short";
-    appendCell(row, "side side-" + alert.side, side);
-    appendCell(row, "amount-col", money(alert.notional));
-    appendCell(row, "", span("category category-" + alert.category, t(alert.category)));
+    const side = span("", alert.side === "long" ? "Long" : "Short");
+    const direction = span("trend trend-" + alert.side, alert.side === "long" ? "↗" : "↘");
+    direction.setAttribute("aria-hidden", "true");
+    side.prepend(direction, " ");
+    const tier = classify(alert.notional);
+    const position = appendCell(row, "side side-" + alert.side, side);
+    position.append(tierLabel(tier, "mobile-tier"));
+    const fullAmount = money(alert.notional);
+    const amount = appendCell(row, "amount-col", span("amount-full", fullAmount));
+    const abbreviated = span("amount-compact", compact(alert.notional));
+    abbreviated.setAttribute("aria-label", fullAmount);
+    amount.title = fullAmount;
+    amount.append(abbreviated);
+    appendCell(row, "", tierLabel(tier, "category"));
     appendCell(row, "time-col", clock);
     fragment.append(row);
   }
@@ -334,10 +399,13 @@ function renderFeed() {
   const empty = $("empty");
   empty.hidden = Boolean(shown.length);
   if (!shown.length) {
-    empty.firstElementChild.textContent = t(rows.length ? "noMatches" : "empty");
-    const hint = rows.length ? "searchHelp" : currencyRate() ? "emptyHelp" : "emptyNoRate";
+    empty.firstElementChild.textContent = t(events.length ? "noMatches" : "empty");
+    const hint = events.length ? "searchHelp" : currencyRate() ? "emptyHelp" : "emptyNoRate";
     empty.lastElementChild.textContent = t(hint, { amount: money(MIN_ALERT) });
   }
+  $("archive-status").textContent = t(archiveError ? "archiveError" : archiveReady ? "archiveAvailable" : "archiveUnavailable", { days: RETENTION_DAYS });
+  $("older").hidden = !archiveBefore;
+  $("older").disabled = archiveLoading;
 }
 
 function chartBuckets() {
@@ -462,6 +530,7 @@ function leaveChart() {
 
 function clearSession() {
   rows.length = 0;
+  received.clear();
   volumes.clear();
   totals = blankTotals();
   queueRender();
@@ -471,7 +540,7 @@ function renderConnectionState() {
   let active = 0;
   let connecting = false;
   for (const exchange of EXCHANGES) {
-    const state = paused ? "paused" : sources.get(exchange)?.state ?? "connecting";
+    const state = paused ? "paused" : connectionStates.get(exchange) ?? "connecting";
     if (state === "live") active++;
     if (state === "connecting" || state === "waiting") connecting = true;
     const node = $("state-" + exchange.toLowerCase());
@@ -489,182 +558,99 @@ function renderConnectionState() {
   if ($("session-label").textContent !== labels[state]) $("session-label").textContent = labels[state];
 }
 
-let instruments = new Map();
-let instrumentsAt = 0;
-async function loadOkxInstruments(signal) {
-  if (instruments.size && Date.now() - instrumentsAt < 60 * MINUTE) return;
-  const results = await Promise.all(["SWAP", "FUTURES"].map(async (type) => {
-    const url = "https://openapi.okx.com/api/v5/public/instruments?instType=" + type;
-    const response = await fetch(url, { signal });
-    if (!response.ok) throw new Error("Metadata OKX tidak tersedia");
-    const result = await response.json();
-    if (result.code !== "0" || !Array.isArray(result.data)) throw new Error("Metadata OKX tidak valid");
-    return result.data;
-  }));
-  const entries = results.flat().filter((item) => {
-    if (Number(item.ctVal) <= 0) return false;
-    if (item.ctType === "linear") return /^(USDT|USDC|USD)$/.test(item.settleCcy);
-    return item.ctType === "inverse" && item.ctValCcy === "USD";
-  });
-  if (!entries.length) throw new Error("Kontrak OKX tidak tersedia");
-  if (signal.aborted) return;
-  instruments = new Map(entries.map((item) => [item.instId, item]));
-  instrumentsAt = Date.now();
+const directCollector = createCollector({
+  onAlert: addAlert,
+  onState(exchange, state) {
+    connectionStates.set(exchange, state);
+    renderConnectionState();
+  },
+  onError(exchange, error) {
+    console.debug(exchange + ":", error.message);
+  },
+});
+
+function updateExchangeStates(exchanges) {
+  for (const name of EXCHANGES) {
+    const state = exchanges?.[name];
+    if (["connecting", "waiting", "live", "offline"].includes(state)) connectionStates.set(name, state);
+  }
+  renderConnectionState();
 }
-function liquidatedPosition(orderSide) {
-  return orderSide === "SELL" || orderSide === "sell" ? "long" :
-    orderSide === "BUY" || orderSide === "buy" ? "short" : "";
-}
-const feedConfig = {
-  Binance: {
-    url: "wss://fstream.binance.com/market/stream?streams=!forceOrder@arr",
-    receive(data, online) {
-      const event = data.data;
-      const order = event?.o;
-      if (event?.e !== "forceOrder" || !order) return;
-      online();
-      const average = Number(order.ap) || Number(order.p);
-      addAlert("Binance", order.s, liquidatedPosition(order.S), average * Number(order.z ?? order.q), order.T ?? event.E);
-    },
-  },
-  Bybit: {
-    url: "wss://stream.bybit.com/v5/public/linear",
-    subscribe: { op: "subscribe", req_id: "radar-feed", args: bybitSymbols.map((symbol) => "allLiquidation." + symbol) },
-    ping: '{"op":"ping"}',
-    receive(data, online, reconnect) {
-      if (data.op === "subscribe") {
-        if (data.success === true) online();
-        else if (data.success === false) reconnect();
-        return;
-      }
-      if (!data.topic?.startsWith("allLiquidation.") || !Array.isArray(data.data)) return;
-      online();
-      for (const item of data.data) {
-        const side = item.S === "Buy" ? "long" : item.S === "Sell" ? "short" : "";
-        addAlert("Bybit", item.s, side, Number(item.p) * Number(item.v), item.T ?? data.ts);
-      }
-    },
-  },
-  OKX: {
-    url: "wss://ws.okx.com/ws/v5/public",
-    prepare: loadOkxInstruments,
-    subscribe: {
-      op: "subscribe",
-      args: ["SWAP", "FUTURES"].map((instType) => ({ channel: "liquidation-orders", instType })),
-    },
-    ping: "ping",
-    receive(data, online, reconnect, source) {
-      if (data.event === "error" || data.event === "notice") {
-        reconnect();
-        return;
-      }
-      if (data.event === "subscribe" && data.arg?.channel === "liquidation-orders") {
-        source.acknowledged.add(data.arg.instType);
-        if (source.acknowledged.size === 2) online();
-        return;
-      }
-      if (data.arg?.channel !== "liquidation-orders" || !Array.isArray(data.data)) return;
-      for (const order of data.data) {
-        const instrument = instruments.get(order.instId);
-        if (!instrument || !Array.isArray(order.details)) continue;
-        for (const item of order.details) {
-          const faceValue = Number(item.sz) * Number(instrument.ctVal);
-          const usd = instrument.ctType === "linear" ? faceValue * Number(item.bkPx) : faceValue;
-          const side = ["long", "short"].includes(item.posSide) ? item.posSide : liquidatedPosition(item.side);
-          addAlert("OKX", order.instId, side, usd, item.ts);
-        }
-      }
-    },
-  },
-};
-function stopSource(source) {
-  clearTimeout(source.retry);
-  clearTimeout(source.subscribeTimeout);
-  clearInterval(source.heartbeat);
-  source.abort?.abort();
-  const socket = source.socket;
-  source.socket = null;
-  if (socket && socket.readyState < WebSocket.CLOSING) socket.close();
+function appendArchive(items) {
+  for (const item of items ?? []) archiveItems.set(item.uid, item);
 }
 function stopFeeds() {
-  for (const source of sources.values()) stopSource(source);
-  sources.clear();
+  feedGeneration++;
+  liveStream?.close();
+  liveStream = undefined;
+  directCollector.stop();
+  connectionStates.clear();
 }
-function startFeeds() {
-  for (const exchange of EXCHANGES) {
-    const source = { exchange, state: "connecting", tries: 0, acknowledged: new Set() };
-    sources.set(exchange, source);
-    void openSource(source);
-  }
+async function startFeeds() {
+  const generation = ++feedGeneration;
+  const isCurrent = () => generation === feedGeneration && !paused;
   renderConnectionState();
-}
-async function openSource(source) {
-  const { exchange } = source;
-  const config = feedConfig[exchange];
-  const isCurrent = () => sources.get(exchange) === source && !paused;
-  if (!isCurrent()) return;
-  source.state = "connecting";
-  source.acknowledged.clear();
-  renderConnectionState();
-  let socket;
-  const isOpen = () => isCurrent() && source.socket === socket;
-  const reconnect = () => {
-    if (!isCurrent() || source.state === "offline") return;
-    stopSource(source);
-    source.state = "offline";
-    renderConnectionState();
-    const delay = Math.min(45_000, 1600 * 2 ** Math.min(6, source.tries++));
-    source.retry = setTimeout(() => void openSource(source), delay + Math.random() * 600);
-  };
-  const online = () => {
-    clearTimeout(source.subscribeTimeout);
-    source.tries = 0;
-    if (source.state === "live") return;
-    source.state = "live";
-    renderConnectionState();
-  };
-  try {
-    if (config.prepare) {
-      source.abort = new AbortController();
-      await config.prepare(AbortSignal.any([source.abort.signal, AbortSignal.timeout(8_000)]));
-    }
-    if (!isCurrent()) return;
-    socket = new WebSocket(config.url);
-    source.socket = socket;
-  } catch {
-    reconnect();
+  if (localFile) {
+    directCollector.start();
     return;
   }
-  source.subscribeTimeout = setTimeout(reconnect, 12_000);
-  socket.addEventListener("open", () => {
-    if (!isOpen()) return;
-    source.state = "waiting";
-    renderConnectionState();
-    if (!config.subscribe) clearTimeout(source.subscribeTimeout);
-    else socket.send(JSON.stringify(config.subscribe));
-    if (config.ping) {
-      let lastMessage = Date.now();
-      socket.addEventListener("message", () => { lastMessage = Date.now(); });
-      source.heartbeat = setInterval(() => {
-        if (!isOpen() || socket.readyState !== WebSocket.OPEN) return;
-        if (Date.now() - lastMessage > 43_000) {
-          reconnect();
-          return;
-        }
-        socket.send(config.ping);
-      }, 20_000);
-    }
-  });
-  socket.addEventListener("message", (event) => {
-    if (!isOpen() || event.data === "pong") return;
-    try {
-      config.receive(JSON.parse(event.data), online, reconnect, source);
-    } catch (error) {
-      console.debug(exchange + " mengirim event yang tidak valid", error);
-    }
-  });
-  socket.addEventListener("close", () => { if (isOpen()) reconnect(); });
-  socket.addEventListener("error", () => { if (isOpen()) reconnect(); });
+  try {
+    const response = await fetch(new URL("health", archiveApi), {
+      cache: "no-store", signal: AbortSignal.timeout(2200),
+    });
+    if (!response.ok) throw new Error("No collector");
+    const health = await response.json();
+    if (health.service !== "byebyefunds" || health.archiveDays !== RETENTION_DAYS) throw new Error("No compatible collector");
+    if (!isCurrent()) return;
+    updateExchangeStates(health.exchanges);
+    liveStream = new EventSource(new URL("live", archiveApi));
+    liveStream.addEventListener("snapshot", (message) => {
+      if (!isCurrent()) return;
+      const data = JSON.parse(message.data);
+      appendArchive(data.data);
+      if (!olderRequested) archiveBefore = data.before;
+      archiveReady = true;
+      archiveError = false;
+      updateExchangeStates(data.exchanges);
+      queueRender();
+    });
+    liveStream.addEventListener("status", (message) => {
+      if (isCurrent()) updateExchangeStates(JSON.parse(message.data));
+    });
+    liveStream.addEventListener("liquidation", (message) => {
+      if (isCurrent()) addAlert(JSON.parse(message.data));
+    });
+    liveStream.addEventListener("error", () => {
+      if (!isCurrent()) return;
+      updateExchangeStates(Object.fromEntries(EXCHANGES.map((name) => [name, "offline"])));
+    });
+  } catch {
+    if (!isCurrent()) return;
+    directCollector.start();
+  }
+}
+
+async function loadOlder() {
+  if (archiveLoading || !archiveBefore) return;
+  archiveLoading = true;
+  renderFeed();
+  try {
+    const url = new URL("liquidations", archiveApi);
+    url.searchParams.set("before", archiveBefore);
+    const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw new Error("History HTTP " + response.status);
+    const page = await response.json();
+    appendArchive(page.data);
+    archiveBefore = page.before;
+    olderRequested = true;
+    visibleRows += SHOW_ROWS;
+    archiveError = false;
+  } catch {
+    archiveError = true;
+  } finally {
+    archiveLoading = false;
+    renderFeed();
+  }
 }
 
 const themeButtons = document.querySelectorAll("[data-theme-choice]");
@@ -713,6 +699,9 @@ $("sound").addEventListener("click", async () => {
 });
 $("clear").addEventListener("click", clearSession);
 $("search").addEventListener("input", renderFeed);
+$("tier-filter").append(...TIERS.map(({ name }) => new Option(name, name)));
+$("tier-filter").addEventListener("change", renderFeed);
+$("older").addEventListener("click", loadOlder);
 document.querySelectorAll("[data-filter]").forEach((button, _, buttons) => {
   button.addEventListener("click", () => {
     filter = button.dataset.filter;
